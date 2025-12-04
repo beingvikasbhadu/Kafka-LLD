@@ -15,7 +15,12 @@ public class Producer {
     }
 
     public void sendMessage(String topicType, Message msg) throws Exception {
+
         broker.notifySubscribers(topicType,msg);
+    }
+
+    public void sendMessage(String topicType, Message msg, Integer partitionId) throws Exception {
+        broker.notifySubscribers(topicType,msg,partitionId);
     }
 
 }

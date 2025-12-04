@@ -10,6 +10,11 @@ public class ConsumerManager {
     private static ConsumerManager instance;
     Map<Consumer, ConsumerGroup> consumerConsumerGroupMap=new HashMap<>();
 
+    private ConsumerManager()
+    {
+        this.consumerConsumerGroupMap=new HashMap<>();
+    }
+
     public static ConsumerManager getInstance()
     {
         if(instance==null)
@@ -19,19 +24,34 @@ public class ConsumerManager {
 
     public void addConsumer(Consumer consumer, String consumerGroupId)
     {
-        if(consumerGroupId==null)  consumerConsumerGroupMap.put(consumer,new ConsumerGroup());
+        if(consumerGroupId==null)  {
 
-        Optional<ConsumerGroup> consumerGroup=filterConsumerGroupById(consumerGroupId);
-        if(consumerGroup.isPresent())
-            consumerConsumerGroupMap.put(consumer,consumerGroup.get());
-        else
-            consumerConsumerGroupMap.put(consumer,new ConsumerGroup(consumerGroupId));
+            ConsumerGroup  newConsumerGroup=new ConsumerGroup();
+            newConsumerGroup.addConsumer(consumer);
+            consumerConsumerGroupMap.put(consumer,newConsumerGroup);
+        }
+        else {
+
+            Optional<ConsumerGroup> consumerGroup = filterConsumerGroupById(consumerGroupId);
+            if (consumerGroup.isPresent()) {
+                consumerGroup.get().addConsumer(consumer);
+                consumerConsumerGroupMap.put(consumer, consumerGroup.get());
+            } else {
+                ConsumerGroup newConsumerGroup = new ConsumerGroup(consumerGroupId);
+                newConsumerGroup.addConsumer(consumer);
+                consumerConsumerGroupMap.put(consumer, newConsumerGroup);
+            }
+
+        }
     }
 
-    public ConsumerGroup getConsumerGroupOfConsumer(Consumer consumer)
+    public ConsumerGroup getConsumerGroupOfConsumer(Consumer consumer) throws Exception
     {
 
-             return consumerConsumerGroupMap.get(consumer);
+             if(consumerConsumerGroupMap.containsKey(consumer))
+                return consumerConsumerGroupMap.get(consumer);
+             else
+                 throw new Exception("Consumer:"+consumer +" does not exist!");
 
     }
 
@@ -41,4 +61,8 @@ public class ConsumerManager {
         return consumerConsumerGroupMap.values().stream().filter(consumerGroup -> consumerGroup.getConsumerGroupId()==consumerGroupId).findFirst();
     }
 
+
+    public Map<Consumer, ConsumerGroup> getConsumerConsumerGroupMap() {
+        return consumerConsumerGroupMap;
+    }
 }

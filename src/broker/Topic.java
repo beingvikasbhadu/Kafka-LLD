@@ -13,7 +13,7 @@ public class Topic {
     {
         // by default--> always one partition
         this.partitions=new ArrayList<>();
-        Partition defaultPartition=new Partition();
+        Partition defaultPartition=new Partition(0);
         this.partitions.add(defaultPartition);
         this.topicTpye=topicTpye;
 
@@ -23,8 +23,9 @@ public class Topic {
     public Topic(String topicTpye, Integer numberOfPartition)
     {
         this.partitions=new ArrayList<>();
+
         for(int i=0;i<numberOfPartition;i++)
-             this.partitions.add(new Partition());
+             this.partitions.add(new Partition(i));
         this.topicTpye=topicTpye;
     }
 
@@ -74,6 +75,7 @@ public class Topic {
     {
         return this.partitions.size();
     }
+
 
 
     @Override

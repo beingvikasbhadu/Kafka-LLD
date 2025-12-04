@@ -11,14 +11,13 @@ import consumer.ConsumerManager;
 public class Broker {
     private static Broker instance=null;
     List<Topic> topics;
-    Map<String, List<Consumer>> topicTypeToConsumerMap;
     Map<Partition,List<Consumer>> partitionConsumerMap;
     ConsumerManager consumerManager=ConsumerManager.getInstance();
 
     private Broker()
     {
         this.topics=new ArrayList<>();
-        this.topicTypeToConsumerMap=new HashMap<>();
+        this.partitionConsumerMap=new HashMap<>();
     }
 
     public static Broker getInstance()
@@ -30,7 +29,7 @@ public class Broker {
 
     public void subscribe(Consumer consumer) throws  Exception
     {
-
+//        System.out.println("# of topics:"+topics.size());
         String consumerGroupIdOfIncomingConsumer=consumerManager.getConsumerGroupOfConsumer(consumer).getConsumerGroupId();
 
         for(Topic topic: topics)
@@ -41,10 +40,12 @@ public class Broker {
 
                if(isExist)
                {
+                   System.out.println("Is exist true hai!");
                    // this partition can't have this consumer
                    continue;
                }
                else {
+//                   System.out.println("this partition gonna connect with this consumer:"+partition +" consumer:"+consumer);
                    // check if partition exist in mapping or not if exist then add consumer in existing otherwise first create new array and then add consumer
                    partitionConsumerMap.computeIfAbsent(partition,key->new ArrayList<>()).add(consumer);
                }
@@ -54,20 +55,31 @@ public class Broker {
 
     public Boolean doesThisPartitionHasThisConsumerGroupId(Partition partition,String consumerGroupId) throws Exception
     {
+//        System.out.println("HHH:"+partition);
         if(partitionConsumerMap.containsKey(partition))
         {
-         List<Consumer> consumers=    partitionConsumerMap.values().stream().filter(listOfConsumer ->
-                            listOfConsumer.stream()
-                                    .anyMatch(c ->
-                                            consumerManager.getConsumerGroupOfConsumer(c)
-                                                    .getConsumerGroupId()
-                                                    .equals(consumerGroupId)
-                                    )
-                    ).findFirst().orElse(null);
-         return consumers != null;
+
+         boolean consumers=    partitionConsumerMap.get(partition).stream().anyMatch(c ->
+                                            {
+                                                try {
+                                                    return consumerManager.getConsumerGroupOfConsumer(c)
+                                                            .getConsumerGroupId()
+                                                            .equals(consumerGroupId);
+                                                } catch (Exception e) {
+                                                    throw new RuntimeException(e);
+                                                }
+                                            }
+                                    );
+
+
+//         System.out.println("founded consumers:"+consumers+" in partition:"+partition);
+         return consumers;
         }
-        else
-          return false;
+        else{
+//            System.out.println("12");
+            return false;
+        }
+
 
     }
 
@@ -75,40 +87,45 @@ public class Broker {
 
     public void addTopic(Topic topic) throws Exception
     {
-        if(topics.contains(topic))
+        if(topics.stream().anyMatch(topic1-> Objects.equals(topic1.getTopicType(), topic.getTopicType())))
             throw new Exception("This topic already exist!");
         this.topics.add(topic);
+        allocateNewTopicToConsumers(topic);
 
     }
 
-    public void notifySubscribersWithoutPartitionId(String topicType, Message message) throws Exception {
+    public void notifySubscribers(String topicType, Message message) throws Exception {
         Topic topic=filterTopicsByTopicType(topicType);
-        if(topic==null)
-            topic=new Topic(topicType);
+        if(topic==null) {
+            topic = new Topic(topicType);
+            this.topics.add(topic);
+            allocateNewTopicToConsumers(topic);
+         }
         topic.addMessageWithoutPartitionId(message);
-        this.sendMessageToAllConsumerOfThisPartitionId(topic.getPartitionById(0),message);
+        this.sendMessageToAllConsumerOfThisPartition(topic.getPartitionById(0),message);
 
     }
 
 
-    public void notifySubscribersWithPartitionId(String topicType, Message message,Integer partitionId) throws Exception {
+    public void notifySubscribers(String topicType, Message message,Integer partitionId) throws Exception {
         Topic topic=filterTopicsByTopicType(topicType);
         if(topic!=null)
         {
-            if(topic.getTotalParition()<=partitionId)
-                throw new Exception("partitionID:"+partitionId + " does not exist for topic:"+topicType);
             topic.addMessageWithPartitionId(message,partitionId);
-            this.sendMessageToAllConsumerOfThisPartitionId(topic.getPartitionById(partitionId),message);
+            this.sendMessageToAllConsumerOfThisPartition(topic.getPartitionById(partitionId),message);
         }
         else
             throw new Exception("Topic:"+topicType+"  does not exist!");
 
     }
 
-    public void sendMessageToAllConsumerOfThisPartitionId(Partition partition, Message message)
+    public void sendMessageToAllConsumerOfThisPartition(Partition partition, Message message)
     {
+//        System.out.println("partitoin:"+partition+ "    message:"+message);
+//        System.out.println(partitionConsumerMap);
 
         List<Consumer> consumers=partitionConsumerMap.getOrDefault(partition,null);
+//        System.out.println("consuemrs:"+consumers);
         if(consumers!=null)
             consumers.forEach(c->c.receive(message));
     }
@@ -116,5 +133,44 @@ public class Broker {
     {
         return topics.stream().filter(topic-> Objects.equals(topic.getTopicType(), topicType)).findFirst().orElse(null);
 
+    }
+
+    public void allocateNewTopicToConsumers(Topic topic) throws Exception {
+        List<Partition> partitions=topic.getPartitions();
+
+        List<Consumer> consumers= new ArrayList<>(ConsumerManager.getInstance().getConsumerConsumerGroupMap().keySet());
+       for(Consumer consumer: consumers)
+       {
+
+           String consumerGroupId=ConsumerManager.getInstance().getConsumerGroupOfConsumer(consumer).getConsumerGroupId();
+
+
+           for(Partition partition:partitions)
+           {
+               if(doesThisPartitionHasThisConsumerGroupId(partition,consumerGroupId))
+               {
+                   // exist
+                   // skip
+
+                   continue;
+               }
+               else
+               {
+//                   System.out.println("this partition gonna connect with this consumer:"+partition +" consumer:"+consumer);
+
+                   // check if partition exist in mapping or not if exist then add consumer in existing otherwise first create new array and then add consumer
+                   partitionConsumerMap.computeIfAbsent(partition,key->new ArrayList<>()).add(consumer);
+               }
+           }
+
+       }
+    }
+
+    public List<Topic> getTopics() {
+        return topics;
+    }
+
+    public Map<Partition, List<Consumer>> getPartitionConsumerMap() {
+        return partitionConsumerMap;
     }
 }
